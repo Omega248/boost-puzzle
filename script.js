@@ -4,6 +4,9 @@ const CONNECT  = rootStyles.getPropertyValue('--connect-green').trim();
 const H_FILL   = 'rgba(20,30,21,0.50)';
 const H_BORDER = '#1A946B';
 
+// Particle system for visual effects
+const particles = [];
+
 const HEAD_FONT  = 32;   
 const SEQ_FONT   = 64;
 const TIMER_FONT = 18;
@@ -85,11 +88,79 @@ const canvas = document.getElementById('game');
 const ctx    = canvas.getContext('2d');
 ctx.textBaseline = 'middle';
 
-function drawText(txt,size,y,color){
-  ctx.fillStyle  = color;
-  ctx.font       = `${size}px Consolas`;
-  ctx.textAlign  = 'center';
-  ctx.fillText(txt, WIDTH/2, y);
+// Particle class for visual effects
+class Particle {
+  constructor(x, y, color, speedX, speedY) {
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.speedX = speedX || (Math.random() - 0.5) * 4;
+    this.speedY = speedY || (Math.random() - 0.5) * 4;
+    this.life = 1.0;
+    this.decay = 0.02;
+    this.size = Math.random() * 3 + 2;
+  }
+  
+  update() {
+    this.x += this.speedX;
+    this.y += this.speedY;
+    this.life -= this.decay;
+    this.speedY += 0.1; // Gravity
+  }
+  
+  draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = this.life;
+    ctx.fillStyle = this.color;
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  
+  isDead() {
+    return this.life <= 0;
+  }
+}
+
+function createParticles(x, y, count, color) {
+  for (let i = 0; i < count; i++) {
+    particles.push(new Particle(x, y, color));
+  }
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update();
+    if (particles[i].isDead()) {
+      particles.splice(i, 1);
+    }
+  }
+}
+
+function drawParticles() {
+  particles.forEach(p => p.draw(ctx));
+}
+
+function drawText(txt, size, y, color, glow = false) {
+  ctx.fillStyle = color;
+  ctx.font = `bold ${size}px Consolas`;
+  ctx.textAlign = 'center';
+  
+  if (glow) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 15;
+    
+    // Draw text multiple times for stronger glow
+    for (let i = 0; i < 3; i++) {
+      ctx.fillText(txt, WIDTH/2, y);
+    }
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.fillText(txt, WIDTH/2, y);
+  }
 }
 
 function update(){
@@ -99,6 +170,8 @@ function update(){
     if (now - stateStart >= CONNECT_TIME) {
       state     = 'playing';
       startTime = now;
+      // Create particles when connection is established
+      createParticles(WIDTH/2, SEQ_C, 30, LIGHT);
     }
   }
   else if (state==='playing') {
@@ -113,51 +186,94 @@ function update(){
       stateStart = now;
     }
   }
+  
+  updateParticles();
 }
 
 function draw(){
   ctx.clearRect(0,0,WIDTH,HEIGHT);
 
   if (state==='menu') {
-    drawText("The Boosting Palace", HEAD_FONT, HEAD_C, LIGHT);
+    drawText("The Boosting Palace", HEAD_FONT, HEAD_C, LIGHT, true);
     drawText('Select Difficulty',
              SEQ_FONT/2,
              HEAD_C + HEAD_FONT/2 + V_GAP + SEQ_FONT/4,
              LIGHT);
-    const w=120,h=160,g=30,
+    
+    const w=120, h=160, g=30,
           total=DIFFICULTIES.length*w+(DIFFICULTIES.length-1)*g,
           startX=(WIDTH-total)/2;
+    
     DIFFICULTIES.forEach((opt,i)=>{
       const x=startX+i*(w+g), y=BOX_Y;
-      ctx.fillStyle   = (i===menuIndex? LIGHT : 'rgba(0,0,0,0.5)');
-      ctx.fillRect(x,y,w,h);
-      ctx.strokeStyle = LIGHT;
-      ctx.lineWidth   = 3;
-      ctx.strokeRect(x,y,w,h);
-      ctx.fillStyle   = (i===menuIndex? 'rgba(0,0,0,0.8)' : LIGHT);
-      ctx.font        = '48px Consolas';
-      ctx.textBaseline= 'middle';
+      const isSelected = i === menuIndex;
+      
+      // Add gradient and glow for selected difficulty
+      if (isSelected) {
+        ctx.save();
+        ctx.shadowColor = LIGHT;
+        ctx.shadowBlur = 20;
+        
+        const gradient = ctx.createLinearGradient(x, y, x, y+h);
+        gradient.addColorStop(0, LIGHT);
+        gradient.addColorStop(1, CONNECT);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(x, y, w, h);
+        
+        ctx.shadowBlur = 0;
+        ctx.restore();
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(x, y, w, h);
+      }
+      
+      // Enhanced border
+      ctx.strokeStyle = isSelected ? LIGHT : 'rgba(37,239,154,0.5)';
+      ctx.lineWidth = isSelected ? 4 : 2;
+      ctx.strokeRect(x, y, w, h);
+      
+      // Draw label with shadow
+      ctx.fillStyle = isSelected ? 'rgba(0,0,0,0.9)' : LIGHT;
+      ctx.font = 'bold 48px Consolas';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      
+      if (isSelected) {
+        ctx.shadowColor = LIGHT;
+        ctx.shadowBlur = 10;
+      }
+      
       ctx.fillText(opt.label, x+w/2, y+h/2);
+      ctx.shadowBlur = 0;
+      
+      // Add time and score info
+      ctx.font = '14px Consolas';
+      ctx.fillStyle = isSelected ? 'rgba(0,0,0,0.7)' : 'rgba(37,239,154,0.6)';
+      ctx.fillText(`${opt.time/1000}s`, x+w/2, y+h-25);
+      ctx.fillText(`Score: ${opt.score}`, x+w/2, y+h-10);
     });
+    
+    drawParticles();
     return;
   }
 
   if (state==='connecting' || state==='playing') {
-    ctx.shadowColor=LIGHT; ctx.shadowBlur=4;
-    drawText('CONNECTING TO THE HOST', HEAD_FONT, HEAD_C, LIGHT);
-    ctx.shadowBlur=0;
+    drawText('CONNECTING TO THE HOST', HEAD_FONT, HEAD_C, LIGHT, true);
   }
 
   if (state==='connecting') {
-    ctx.shadowColor=LIGHT; ctx.shadowBlur=12;
-    drawText('CONNECTING...', HEAD_FONT, HEAD_C + HEAD_FONT + V_GAP, LIGHT);
-    ctx.shadowBlur=0;
+    // Animated connecting text
+    const dots = '.'.repeat(Math.floor((performance.now() / 300) % 4));
+    drawText('CONNECTING' + dots, HEAD_FONT, HEAD_C + HEAD_FONT + V_GAP, LIGHT, true);
+    
+    // Draw particles during connection
+    drawParticles();
     return;
   }
 
   if (state!=='playing') {
     const ok=['connected','boostsuccess'];
-    const col = ok.includes(state)? LIGHT : 'rgba(255,0,0,0.6)';
+    const col = ok.includes(state)? LIGHT : '#ff3366';
     const msgs={
       connected:   'CONNECTED!',
       boostsuccess:'SEQUENCE COMPLETED!',
@@ -165,27 +281,43 @@ function draw(){
       timeout:     "TIME'S UP!",
       totalfail:   'BETTER LUCK NEXT TIME'
     };
-    drawText(msgs[state], SEQ_FONT, HEIGHT/2, col);
-    ctx.font      = `bold ${TIMER_FONT}px Consolas`;
+    
+    // Pulsing effect on message
+    const pulse = 0.9 + Math.sin(performance.now() / 200) * 0.1;
+    ctx.save();
+    ctx.translate(WIDTH/2, HEIGHT/2);
+    ctx.scale(pulse, pulse);
+    ctx.translate(-WIDTH/2, -HEIGHT/2);
+    drawText(msgs[state], SEQ_FONT, HEIGHT/2, col, true);
+    ctx.restore();
+    
+    // Animated "Press Any Key" prompt
+    const alpha = 0.5 + Math.sin(performance.now() / 400) * 0.5;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `bold ${TIMER_FONT}px Consolas`;
     ctx.textAlign = 'center';
     ctx.fillStyle = col;
-    ctx.fillText('Press Any Key',
-                 WIDTH/2,
-                 HEIGHT/2 + SEQ_FONT/2 + V_GAP);
-    ctx.font      = `${TIMER_FONT}px Consolas`;
-    ctx.textAlign = 'center';
+    ctx.fillText('Press Any Key', WIDTH/2, HEIGHT/2 + SEQ_FONT/2 + V_GAP);
+    ctx.restore();
+    
+    drawParticles();
     return;
   }
 
-  ctx.shadowColor=LIGHT; ctx.shadowBlur=12;
-  drawText(target.slice().reverse().join(' '), SEQ_FONT, SEQ_C, LIGHT);
-  ctx.shadowBlur=0;
+  drawText(target.slice().reverse().join(' '), SEQ_FONT, SEQ_C, LIGHT, true);
 
   const rem = ((GAME_TIME - (performance.now()-startTime))/1000).toFixed(2);
-  drawText(rem.padStart(5,'0') + ' SEC LEFT', TIMER_FONT, TIMER_C, '#fff');
+  const remColor = rem < 5 ? '#ff3366' : '#fff';
+  drawText(rem.padStart(5,'0') + ' SEC LEFT', TIMER_FONT, TIMER_C, remColor, rem < 5);
 
   const R=12, x0=OFFSET_X, y0=BOX_Y, w0=COLS*CW, h0=ROWS*CH;
-  ctx.fillStyle='black';
+  
+  // Draw grid background with subtle glow
+  ctx.save();
+  ctx.shadowColor = 'rgba(37,239,154,0.1)';
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = 'black';
   ctx.beginPath();
   ctx.moveTo(x0+R,y0);
   ctx.lineTo(x0+w0-R,y0);
@@ -198,13 +330,19 @@ function draw(){
   ctx.quadraticCurveTo(x0,y0,x0+R,y0);
   ctx.closePath();
   ctx.fill();
+  
+  // Add border glow
+  ctx.strokeStyle = 'rgba(37,239,154,0.3)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
 
-  ctx.font='32px Consolas';
-  ctx.textAlign='center';
-  ctx.textBaseline='middle';
-  ctx.fillStyle=LIGHT;
-  ctx.shadowColor=LIGHT;
-  ctx.shadowBlur=6;
+  ctx.font = 'bold 32px Consolas';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = LIGHT;
+  ctx.shadowColor = LIGHT;
+  ctx.shadowBlur = 8;
   for (let r=0; r<ROWS; r++) {
     for (let c=0; c<COLS; c++) {
       ctx.fillText(grid[r][c],
@@ -217,11 +355,25 @@ function draw(){
 
   const cells=[]; let [rr,cc]=[curR,curC]; cells.push([rr,cc]);
   for (let i=0; i<3; i++) ([rr,cc]=nextCell(rr,cc), cells.push([rr,cc]));
-  ctx.fillStyle = H_FILL;
-  cells.forEach(([r,c])=>ctx.fillRect(OFFSET_X+c*CW, BOX_Y+r*CH, CW, CH));
+  
+  // Enhanced highlight with gradient
+  ctx.save();
+  cells.forEach(([r,c]) => {
+    const gradient = ctx.createRadialGradient(
+      OFFSET_X + c*CW + CW/2, BOX_Y + r*CH + CH/2, 0,
+      OFFSET_X + c*CW + CW/2, BOX_Y + r*CH + CH/2, CW/2
+    );
+    gradient.addColorStop(0, 'rgba(37,239,154,0.3)');
+    gradient.addColorStop(1, 'rgba(20,30,21,0.5)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(OFFSET_X+c*CW, BOX_Y+r*CH, CW, CH);
+  });
+  ctx.restore();
 
-  ctx.strokeStyle=H_BORDER;
-  ctx.lineWidth=4;
+  ctx.strokeStyle = H_BORDER;
+  ctx.lineWidth = 4;
+  ctx.shadowColor = H_BORDER;
+  ctx.shadowBlur = 10;
   const groups={};
   cells.forEach(([r,c])=>(groups[r]=groups[r]||[]).push(c));
   for (let row in groups) {
@@ -233,11 +385,12 @@ function draw(){
       CH
     );
   }
+  ctx.shadowBlur = 0;
 
-  ctx.font='32px Consolas';
-  ctx.textAlign='center';
-  ctx.textBaseline='middle';
-  ctx.fillStyle=LIGHT;
+  ctx.font = 'bold 32px Consolas';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = LIGHT;
   for (let r=0; r<ROWS; r++) {
     for (let c=0; c<COLS; c++) {
       ctx.fillText(grid[r][c],
@@ -249,11 +402,20 @@ function draw(){
   ctx.shadowBlur=0;
 
   const infoY = BOX_Y + ROWS*CH + V_GAP;
-  ctx.font='28px Consolas';
-  ctx.textAlign='left';  ctx.fillStyle=LIGHT;
+  ctx.font = 'bold 28px Consolas';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = LIGHT;
+  ctx.shadowColor = LIGHT;
+  ctx.shadowBlur = 5;
   ctx.fillText(`Score: ${score}/${TARGET_SCORE}`, OFFSET_X, infoY);
-  ctx.textAlign='right'; ctx.fillStyle='red';
+  
+  ctx.textAlign = 'right';
+  ctx.fillStyle = fails >= 3 ? '#ff3366' : '#ff6666';
+  ctx.shadowColor = fails >= 3 ? '#ff3366' : '#ff6666';
   ctx.fillText(`Fails: ${fails}/5`, OFFSET_X + COLS*CW, infoY);
+  ctx.shadowBlur = 0;
+  
+  drawParticles();
 }
 
 function applyResult(ok) {
@@ -262,10 +424,14 @@ function applyResult(ok) {
   if (ok) {
     score = Math.min(TARGET_SCORE, score + 1);
     state = score >= TARGET_SCORE ? 'connected' : 'boostsuccess';
+    // Success particles
+    createParticles(WIDTH/2, HEIGHT/2, 50, LIGHT);
   } else {
     fails++;
     score = Math.max(0, score - 2);
     state = fails >= 5 ? 'totalfail' : 'wrong';
+    // Error particles
+    createParticles(WIDTH/2, HEIGHT/2, 50, '#ff3366');
   }
 
   stateStart = performance.now();
@@ -274,9 +440,18 @@ function applyResult(ok) {
 window.addEventListener('keydown', e=>{
   const now = performance.now();
   if (state==='menu') {
-    if (e.key==='ArrowLeft')  menuIndex = (menuIndex-1 + DIFFICULTIES.length)%DIFFICULTIES.length;
-    if (e.key==='ArrowRight') menuIndex = (menuIndex+1) % DIFFICULTIES.length;
-    if (e.key==='Enter')      initGame();
+    if (e.key==='ArrowLeft') {
+      menuIndex = (menuIndex-1 + DIFFICULTIES.length)%DIFFICULTIES.length;
+      createParticles(WIDTH/2, BOX_Y + 80, 20, LIGHT);
+    }
+    if (e.key==='ArrowRight') {
+      menuIndex = (menuIndex+1) % DIFFICULTIES.length;
+      createParticles(WIDTH/2, BOX_Y + 80, 20, LIGHT);
+    }
+    if (e.key==='Enter') {
+      initGame();
+      createParticles(WIDTH/2, BOX_Y + 80, 40, LIGHT);
+    }
     return;
   }
   if (state!=='playing' && now - stateStart>=CONNECT_TIME) {
