@@ -12,6 +12,11 @@ const SEQ_FONT   = 64;
 const TIMER_FONT = 18;
 const V_GAP      = 20;
 
+// Animation timing constants
+const CONNECTING_ANIM_SPEED = 300;
+const PULSE_SPEED = 200;
+const BLINK_SPEED = 400;
+
 const HEAD_C  = HEAD_FONT/2 + V_GAP;
 const SEQ_C   = HEAD_C + HEAD_FONT/2 + V_GAP + SEQ_FONT/2;
 const TIMER_C = SEQ_C + SEQ_FONT/2 + V_GAP + TIMER_FONT/2;
@@ -151,12 +156,8 @@ function drawText(txt, size, y, color, glow = false) {
   
   if (glow) {
     ctx.shadowColor = color;
-    ctx.shadowBlur = 15;
-    
-    // Draw text multiple times for stronger glow
-    for (let i = 0; i < 3; i++) {
-      ctx.fillText(txt, WIDTH/2, y);
-    }
+    ctx.shadowBlur = 20;
+    ctx.fillText(txt, WIDTH/2, y);
     ctx.shadowBlur = 0;
   } else {
     ctx.fillText(txt, WIDTH/2, y);
@@ -263,7 +264,7 @@ function draw(){
 
   if (state==='connecting') {
     // Animated connecting text
-    const dots = '.'.repeat(Math.floor((performance.now() / 300) % 4));
+    const dots = '.'.repeat(Math.floor((performance.now() / CONNECTING_ANIM_SPEED) % 4));
     drawText('CONNECTING' + dots, HEAD_FONT, HEAD_C + HEAD_FONT + V_GAP, LIGHT, true);
     
     // Draw particles during connection
@@ -283,7 +284,7 @@ function draw(){
     };
     
     // Pulsing effect on message
-    const pulse = 0.9 + Math.sin(performance.now() / 200) * 0.1;
+    const pulse = 0.9 + Math.sin(performance.now() / PULSE_SPEED) * 0.1;
     ctx.save();
     ctx.translate(WIDTH/2, HEIGHT/2);
     ctx.scale(pulse, pulse);
@@ -292,7 +293,7 @@ function draw(){
     ctx.restore();
     
     // Animated "Press Any Key" prompt
-    const alpha = 0.5 + Math.sin(performance.now() / 400) * 0.5;
+    const alpha = 0.5 + Math.sin(performance.now() / BLINK_SPEED) * 0.5;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `bold ${TIMER_FONT}px Consolas`;
